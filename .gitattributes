@@ -1,0 +1,7 @@
+* text=auto eol=lf
+*.png binary
+*.ttf binary
+
+# Generated files stay out of diffs and language statistics.
+wiki/** linguist-generated
+data/** linguist-generated
