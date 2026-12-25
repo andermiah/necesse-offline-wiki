@@ -4,11 +4,15 @@ An offline wiki for [Necesse](https://necessegame.com) 1.4.1. It has the best bu
 
 ## Read it
 
+Open **[the wiki in your browser](https://andermiah.github.io/necesse-offline-wiki/)**.
+
+To keep a copy that works without internet:
+
 1. [Download the zip](https://github.com/andermiah/necesse-offline-wiki/archive/refs/heads/main.zip).
 2. Extract it.
 3. Open `wiki/index.html` in a browser.
 
-There is nothing to install, and it works without internet.
+There is nothing to install.
 
 ## How sure are the numbers?
 
