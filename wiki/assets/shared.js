@@ -18,6 +18,18 @@
     anystone: 'any stone',
     anysapling: 'any sapling',
     anycompostable: 'any plant waste',
+    anygrassseed: 'any grass seed',
+    anycommonfish: 'any common fish',
+    anyrawmeat: 'any raw meat',
+    anyfruit: 'any fruit',
+    anywrappingpaper: 'any wrapping paper',
+    anycookedfood: 'any cooked food',
+    anycoolingfuel: 'any cooling fuel',
+    anygem: 'any gem',
+    anyflower: 'any flower',
+    anytier1essence: 'any tier 1 essence',
+    anytier2essence: 'any tier 2 essence',
+    anytier3essence: 'any tier 3 essence',
   };
   const TAG_CLASSES = {
     'Game data': 't-g',
@@ -186,9 +198,7 @@
     const itemIcon = (id, size = 32) => icon('items', DB.items[id]?.i, size);
     const mobIcon = (id, size = 32) => icon('mobs', DB.mobs[id]?.i, size);
     const name = id => {
-      const known = DB.items[id]?.n || GROUP_NAMES[id];
-      if (known) return known;
-      return DB.global[id] ? id.replace(/^any/, 'any ') : id;
+      return DB.items[id]?.n || GROUP_NAMES[id] || id;
     };
     const item = (id, { plain, label } = {}) => {
       const record = DB.items[id];
