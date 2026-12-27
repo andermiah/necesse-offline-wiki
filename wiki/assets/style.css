@@ -1040,12 +1040,6 @@ table.data td {
   padding: 0.7rem 1.25rem 0.7rem 0;
   vertical-align: top;
 }
-.build td:nth-child(2) {
-  width: 38%;
-}
-.build td:nth-child(3) {
-  width: 48%;
-}
 .build p {
   margin: 0 0 0.35rem;
 }
@@ -1257,4 +1251,15 @@ table.data td {
 #hits a small {
   margin-left: auto;
   color: var(--dust);
+}
+
+/* The parts to choose from: one row for each group */
+.parts td:nth-child(2) {
+  width: 22%;
+}
+.wear li.set {
+  grid-template-columns: auto 1fr;
+}
+.wear.wide {
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
 }
