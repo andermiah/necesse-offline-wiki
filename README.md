@@ -1,6 +1,6 @@
 # Necesse offline wiki
 
-An offline wiki for [Necesse](https://necessegame.com) 1.4.1. It has builds for each class and stage, boss guides, money methods with the math, a damage calculator, and tables of every item, enemy and recipe.
+An offline wiki for [Necesse](https://necessegame.com) 1.4.1. It has a page for every item, enemy, effect, biome, structure and incursion map, and guides to settlements, farming, fishing and wires. It also has builds for each class and stage, boss guides, money methods with the math, and a damage calculator.
 
 ## Read it
 
