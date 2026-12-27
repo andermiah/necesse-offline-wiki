@@ -50,7 +50,8 @@
       .map(({ row }) => row);
   };
 
-  const numberClass = column => (column.isNumber ? ' class="n"' : '');
+  const cellClass = column =>
+    column.isNumber ? ' class="n"' : column.isWide ? ' class="wide"' : '';
   const headingCell = (column, index) => {
     const isSorted = index === sortIndex;
     const order = descending ? 'descending' : 'ascending';
@@ -58,13 +59,13 @@
     const sorted = isSorted ? ` aria-sort="${order}"` : '';
     const hint = column.hint ? ` title="${column.hint}"` : '';
     return [
-      `<th${numberClass(column)}${sorted}>`,
+      `<th${cellClass(column)}${sorted}>`,
       `<button data-c="${index}"${hint}>${column.heading}${isSorted ? arrow : ''}</button>`,
       '</th>',
     ].join('');
   };
   const bodyRow = row => {
-    const cells = table.columns.map(column => `<td${numberClass(column)}>${column.html(row)}</td>`);
+    const cells = table.columns.map(column => `<td${cellClass(column)}>${column.html(row)}</td>`);
     return `<tr>${cells.join('')}</tr>`;
   };
   const afterTable = rowCount => {
@@ -110,6 +111,7 @@
     setTitle(table.title);
     fillKindFilter();
     stageFilter.parentElement.hidden = !hasStages();
+    showAll.parentElement.hidden = !table.rows.some(row => row.ob === false);
     textFilter.value = '';
     markCurrentLink(id);
     draw();

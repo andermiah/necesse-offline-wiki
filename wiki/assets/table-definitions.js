@@ -7,7 +7,7 @@
 (() => {
   const DB = window.DB;
   const Wiki = window.makeWiki(DB);
-  const { num, pct, atTier, item, mob, mods, tech, biome, layer } = Wiki;
+  const { num, pct, atTier, item, mob, buff, mods, tech, biome, layer, place, rich } = Wiki;
   const MAX_TIER = 10;
   /** Rows without a stage come after all others. */
   const NO_STAGE = 99;
@@ -15,7 +15,6 @@
 
   const items = Object.entries(DB.items).map(([id, record]) => ({ id, ...record }));
   const itemsOfKind = (...kinds) => items.filter(row => kinds.includes(row.t));
-  const lines = texts => texts.map(Wiki.esc).join('<br>');
 
   const textColumn = (heading, value) => ({ heading, value, html: value });
   const numberColumn = (heading, value, { digits = 0, hint } = {}) => ({
@@ -40,11 +39,24 @@
   const name = itemColumn('Name', row => row.id);
   const kind = textColumn('Kind', row => row.t);
   const stage = stageColumn();
-  const effect = {
-    heading: 'Effect',
-    value: row => row.tip.join(', '),
-    html: row => lines(row.tip),
+  /** More facts than this make a row too tall. The page of the record has them all. */
+  const FACTS_IN_A_ROW = 2;
+  /** A tooltip often says "boosts damage", so the facts replace its lines without a number. */
+  const effectText = (tip, facts = []) => {
+    const exact = facts.length ? tip.filter(line => /\d/.test(line)) : tip;
+    return [...exact.map(Wiki.esc), ...facts.slice(0, FACTS_IN_A_ROW).map(rich)].join('<br>');
   };
+  const effectColumn = (heading, tipOf, factsOf) => ({
+    heading,
+    isWide: true,
+    value: row => [...tipOf(row), ...(factsOf(row) ?? [])].join(' '),
+    html: row => effectText(tipOf(row), factsOf(row)),
+  });
+  const effect = effectColumn(
+    'Effect',
+    row => row.tip,
+    row => row.f,
+  );
   const whereFrom = textColumn('Where from', row => {
     const [best] = Wiki.bestSources(row.id);
     return best ? Wiki.source(best) : '';
@@ -148,7 +160,11 @@
       itemColumn('Chest', row => row.p[1]),
       itemColumn('Feet', row => row.p[2]),
       stage,
-      { heading: 'Set bonus', value: row => row.tip.join(' '), html: row => lines(row.tip) },
+      effectColumn(
+        'Set bonus',
+        row => row.tip,
+        row => DB.items[row.p[0]].f,
+      ),
     ],
   };
 
@@ -225,7 +241,7 @@
         html: row =>
           (row.wh || [])
             .slice(0, 3)
-            .map(([biomeId, layerId]) => `${biome(biomeId)} ${layer(layerId)}`)
+            .map(([biomeId, layerId]) => place(biomeId, layerId))
             .join(', '),
       },
     ],
@@ -242,7 +258,11 @@
         value: row => Wiki.name(row.r),
         html: row => (row.a > 1 ? `${row.a} ` : '') + item(row.r),
       },
-      textColumn('Station', row => tech(row.tech)),
+      {
+        heading: 'Station',
+        value: row => tech(row.tech),
+        html: row => (row.tech === 'none' ? tech(row.tech) : Wiki.station(row.tech)),
+      },
       {
         heading: 'Ingredients',
         value: row => row.i.map(([id]) => Wiki.name(id)).join(' '),
@@ -268,7 +288,11 @@
         value: row => row.i.map(Wiki.name).join(),
         html: row => row.i.map(id => item(id)).join(' '),
       },
-      textColumn('Settler', row => DB.shops[row.shop]),
+      {
+        heading: 'Settler',
+        value: row => DB.shops[row.shop],
+        html: row => Wiki.shop(row.shop),
+      },
       {
         heading: 'Price',
         isNumber: true,
@@ -307,7 +331,7 @@
   };
 
   const fishing = {
-    title: 'Fishing',
+    title: 'Fish',
     rows: DB.fishing,
     sortBy: 'Chance',
     descending: true,
@@ -321,10 +345,115 @@
       {
         heading: 'Place',
         value: row => biome(row.b) + row.l,
-        html: row => `${biome(row.b)} ${layer(row.l)}`,
+        html: row => place(row.b, row.l),
       },
       { heading: 'Chance', isNumber: true, value: row => row.c, html: row => pct(row.c, 1) },
       numberColumn('Sells for', row => DB.items[row.i[0]]?.v, { digits: 1 }),
+    ],
+  };
+
+  const buffKind = row => {
+    if (/cooldown|fatigue/i.test(row.n)) return 'cooldown';
+    if (row.c) return 'good';
+    return 'bad or fixed';
+  };
+  const buffs = {
+    title: 'Buffs and debuffs',
+    hasStages: false,
+    rows: Object.entries(DB.buffs).map(([id, record]) => ({ id, ...record })),
+    sortBy: 'Name',
+    kindOf: buffKind,
+    columns: [
+      { heading: 'Name', value: row => row.n, html: row => buff(row.id) },
+      effectColumn(
+        'Effect',
+        row => mods(row.m),
+        row => row.f,
+      ),
+      numberColumn('Most stacks', row => row.k || null),
+      {
+        heading: 'From',
+        value: row => row.items.length + row.mobs.length,
+        html: row =>
+          [...row.items.map(id => item(id)), ...row.mobs.map(id => mob(id))].slice(0, 4).join(' '),
+      },
+    ],
+  };
+
+  const sizeText = (row, between) => (row.o.z || [1, 1]).join(between);
+  const objects = {
+    title: 'Furniture and objects',
+    rows: items.filter(row => row.o),
+    sortBy: 'Name',
+    kindOf: row => Wiki.roomUses(row.o.r?.slice(0, 1)) || 'no use in a room',
+    columns: [
+      name,
+      textColumn('Counts in a room as', row => Wiki.roomUses(row.o.r)),
+      numberColumn('Health', row => row.o.h),
+      numberColumn('Tool tier', row => row.o.tt ?? 0),
+      numberColumn('Light', row => row.o.l, { hint: 'The brightest is 150' }),
+      numberColumn('Slots', row => row.o.n),
+      {
+        heading: 'Size',
+        value: row => sizeText(row, ' by '),
+        html: row => sizeText(row, '&nbsp;by&nbsp;'),
+      },
+      whereFrom,
+    ],
+  };
+
+  const share = value => (value ? `${value > 0 ? '+' : ''}${pct(value)}` : '');
+  const shareColumn = (heading, value, hint) => ({
+    heading,
+    hint,
+    value,
+    isNumber: true,
+    html: row => share(value(row)),
+  });
+  const floors = {
+    title: 'Floors and ground',
+    rows: items.filter(row => row.fl),
+    sortBy: 'Name',
+    columns: [
+      name,
+      stage,
+      shareColumn('Movement speed', row => row.fl.sp),
+      shareColumn('Slow', row => row.fl.sl),
+      shareColumn('Grip', row => row.fl.fr, 'Less grip makes the ground slippery'),
+      numberColumn('Light', row => row.fl.l, { hint: 'The brightest is 150' }),
+      numberColumn('Health', row => row.fl.h),
+      whereFrom,
+    ],
+  };
+
+  const music = {
+    title: 'Music',
+    hasStages: false,
+    rows: DB.music,
+    sortBy: 'Song',
+    columns: [
+      textColumn('Song', row => Wiki.esc(row.n)),
+      {
+        heading: 'Record',
+        value: row => (row.r ? Wiki.name(row.r) : ''),
+        html: row => (row.r ? item(row.r) : 'no record'),
+      },
+      {
+        heading: 'Plays in',
+        value: row => row.w.map(([id, layerId]) => `${biome(id)} ${layer(layerId)}`).join(),
+        html: row =>
+          row.w
+            .map(([id, layerId, time]) => place(id, layerId) + (time ? ` at ${time}` : ''))
+            .join(', '),
+      },
+      {
+        heading: 'Where the record is from',
+        value: row => (row.r ? (DB.items[row.r].s ?? NO_STAGE) : NO_STAGE),
+        html: row => {
+          const [best] = row.r ? Wiki.bestSources(row.r) : [];
+          return best ? Wiki.source(best) : '';
+        },
+      },
     ],
   };
 
@@ -343,5 +472,9 @@
     shops,
     crops,
     fishing,
+    buffs,
+    objects,
+    floors,
+    music,
   };
 })();

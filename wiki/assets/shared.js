@@ -4,12 +4,16 @@
 // The browser loads all records at once, so lib/db.mjs packs them under short keys. The common ones:
 //   item    n name, i icon, t kind, r rarity, s first stage, v sale value, k stack size,
 //           ob obtainable, tip tooltip lines, src sources, x items that do not work with it,
-//           up upgrade costs
+//           up upgrade costs, f facts, fc code behind the facts, bf buff and its seconds, o as an
+//           object in the world, fl as a floor, pl places with it in a chest, bi biomes with it
 //   item.w  weapon: d damage, c crit chance and p armor penetration by tier, dt damage type,
 //           a milliseconds for one attack, r range, kb knockback, m mana, sl minion slots
 //   item.a  armor: ar armor by tier, m modifiers
 //   mob     n name, i icon, b boss, h hostile, hp health, ar armor, sp speed, st attacks,
-//           lo loot, lv loot value, wh where it lives, guide its boss page
+//           lo loot, lv loot value, wh where it spawns, pl structures with it, f and fc as above,
+//           guide its boss page
+//   buff    n name, i icon, m modifiers, k most stacks, c a player can cancel it, f and fc as above,
+//           items and mobs that give it
 (() => {
   const ICONS_PER_ROW = 64;
   const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
@@ -58,6 +62,17 @@
     fishing: 3,
     biomedrop: 4,
   };
+  /** What an object counts as in the room of a settler. The other words of the game are plain. */
+  const ROOM_USES = {
+    goldfurniture: 'gold furniture',
+    happinessobject: 'happiness item',
+    lights: 'light',
+    metalwork: 'metal station',
+    musicplayer: 'music player',
+    potionwork: 'potion station',
+  };
+  const roomUses = (uses = []) => uses.map(use => ROOM_USES[use] ?? use).join(', ');
+
   /** The text after the number of each modifier. A % at the start means that the value is a share. */
   const MODIFIER_TEXT = {
     alldamage: '% damage',
@@ -123,6 +138,18 @@
     mobspawncap: '% enemy limit',
     extendedmapdiscovery: ' map range',
     speedflat: ' movement speed',
+    // The game counts these for each second.
+    poisondamageflat: ' poison damage a second',
+    firedamageflat: ' fire damage a second',
+    frostdamageflat: ' frost damage a second',
+    bleeddamageflat: ' bleed damage a second',
+    firedamage: '% fire damage taken',
+    basehealthregen: '% health regen out of combat',
+    basemanaregen: '% mana regen out of combat',
+    tooldamageflat: ' tool damage',
+    mobspawnlightthreshold: ' light at which enemies still spawn',
+    friction: '% grip on the ground',
+    blindness: '% darker view',
   };
   for (const type of ['melee', 'ranged', 'magic', 'summon']) {
     // The game spells this one name without the "d".
@@ -163,19 +190,29 @@
       '</aside>',
     ].join('');
 
-  /** The game also stores limits, such as "slow<=", under the name of the modifier. */
   const modifierText = key => MODIFIER_TEXT[key.replace(/[<>]=$/, '')];
+  /** These multiply, so the game stores 0.9 for 10% less. The slow while attacking is a share. */
+  const isMultiplier = key =>
+    key === 'knockbackin' || (key.endsWith('mod') && key !== 'attackmovementmod');
   const describeModifier = ([key, value]) => {
     const text = modifierText(key);
-    // These multiply, so the game stores 0.9 for 10% less. The slow while attacking is a share.
-    const isMultiplier = key.endsWith('mod') && key !== 'attackmovementmod';
-    const change = isMultiplier ? value - 1 : value;
+    // The game also stores limits, such as "slow<=", under the name of the modifier.
+    const limit = key.match(/[<>]=$/)?.[0];
+    if (limit) {
+      if (limit === '<=' && value === 0) return `0${text}`;
+      const amount = num(text.startsWith('%') ? value * 100 : value, 2);
+      return `${limit === '<=' ? 'at most' : 'at least'} ${amount}${text}`;
+    }
+    // The game treats a product below 0 as 0, so nothing goes lower than 100% less.
+    const change = isMultiplier(key) ? Math.max(0, value) - 1 : value;
     const amount = num(text.startsWith('%') ? change * 100 : change, 2);
     return (change > 0 ? '+' : '') + amount + text;
   };
   const mods = modifiers =>
     Object.entries(modifiers || {})
-      .filter(([key, value]) => typeof value === 'number' && value !== 0 && modifierText(key))
+      .filter(([key, value]) => typeof value === 'number' && modifierText(key))
+      // A limit or a factor of 0 says a lot, and a bonus of 0 says nothing.
+      .filter(([key, value]) => value !== 0 || key.endsWith('=') || isMultiplier(key))
       .map(describeModifier);
   /** Pages show the armor points on their own, so this leaves them out. */
   const armorBonuses = armor =>
@@ -226,10 +263,66 @@
       ].join('');
     };
     const tech = id => DB.tech[id] || id;
+    /** The name of a crafting station, as a link to it. */
+    const station = id => {
+      const object = DB.stations[id];
+      return DB.items[object] ? item(object, { label: tech(id) }) : esc(tech(id)).toLowerCase();
+    };
     const biome = id => DB.biomes[id]?.n || id;
+    const link = (href, text) => `<a href="${href}">${text}</a>`;
+    /** A biome and its layer. The layer is empty for a biome that has only one. */
+    const place = (id, layerId) => {
+      // Mobs without a spawn table have a description of the place instead.
+      if (id === 'placed') return esc(layerId);
+      const { n: title, p: page } = DB.biomes[id] ?? { n: id };
+      const isLayer = layerId in LAYER_NAMES;
+      const text = esc(isLayer ? `${title} ${layer(layerId)}` : title);
+      return page ? link(isLayer ? `${page}#${layerId}` : page, text) : text;
+    };
+    const structure = id => link(`structure-${id}.html`, esc(DB.structures[id]));
+    const buff = id => {
+      const record = DB.buffs[id];
+      if (!record) return `<span>${esc(id)}</span>`;
+      const picture = record.i == null ? '' : icon('buffs', record.i, 32);
+      return `<a class="it" href="buff.html#${id}">${picture}<span>${esc(record.n)}</span></a>`;
+    };
+    /** A settler with a shop, as a link to the enemy page that also holds the animals. */
+    const shop = id => (DB.mobs[id] ? mob(id) : esc(DB.shops[id] || id));
+
+    const LINK_TO = { buff, object: item, biome: place, structure, item, mob };
+    /** Escapes a text and turns each [[id]] or [[kind:id]] in it into a link. */
+    const rich = text =>
+      esc(text).replace(/\[\[(?:([a-z]+):)?([a-z0-9]+)\]\]/g, (_, kind, id) => {
+        if (kind) return LINK_TO[kind](id);
+        return DB.items[id] || !DB.mobs[id] ? item(id) : mob(id);
+      });
+    /** The facts that people read from the game code, with the lines that prove them. */
+    const facts = ({ f, fc }) => {
+      if (!f) return '';
+      const list = f.map(fact => `<li>${rich(fact)}</li>`).join('');
+      return `<ul>${list}</ul><p class="src">Source: ${esc(fc.join(', '))}</p>`;
+    };
     const amountOf = ([id, amount]) => (amount > 1 ? `${num(amount)} ` : '') + item(id);
     const list = ingredients => ingredients.map(amountOf).join(', ');
-    return { itemIcon, mobIcon, name, item, mob, slot, tech, biome, list };
+    return {
+      itemIcon,
+      mobIcon,
+      buffIcon: (id, size = 32) => icon('buffs', DB.buffs[id]?.i, size),
+      name,
+      item,
+      mob,
+      buff,
+      slot,
+      tech,
+      station,
+      biome,
+      place,
+      structure,
+      shop,
+      rich,
+      facts,
+      list,
+    };
   };
 
   /** Says what a shop wants before it sells something. */
@@ -261,14 +354,14 @@
   };
 
   const makeSourceText = (DB, links) => {
-    const { item, mob, tech, biome, list } = links;
+    const { item, mob, station, place, shop, list } = links;
     const requirement = makeRequirementText(DB, links);
     const describeByKind = {
       recipe(source) {
-        const station =
-          source.tech === 'none' ? 'Craft by hand' : `Craft at the ${esc(tech(source.tech))}`;
+        const where =
+          source.tech === 'none' ? 'Craft by hand' : `Craft at the ${station(source.tech)}`;
         const makes = source.amount > 1 ? ` (makes ${source.amount})` : '';
-        return `${station}: ${list(source.ingredients)}${makes}`;
+        return `${where}: ${list(source.ingredients)}${makes}`;
       },
       upgrade(source) {
         const cost = source.ingredients.filter(([id]) => id !== source.from);
@@ -280,7 +373,7 @@
       },
       object(source) {
         const odds = source.chance < 0.995 ? `, ${chance(source)}` : '';
-        return `Mine or break ${esc(DB.objects[source.object] || source.object)}${odds}`;
+        return `Mine or break ${item(source.object)}${odds}`;
       },
       chest(source) {
         const table = esc(lootTableName(source.preset));
@@ -295,7 +388,7 @@
         const [low, high] = source.visitor || [];
         const price = source.visitor ? ` for about ${num((low + high) / 2)} coins` : '';
         const needs = source.requires?.length ? ` ${requirement(source.requires[0])}` : '';
-        return `Buy from the ${esc(DB.shops[source.shop] || source.shop)}${price}${needs}`;
+        return `Buy from the ${shop(source.shop)}${price}${needs}`;
       },
       crop: source => `Grow from ${item(source.seed)}`,
       gather: source => esc(source.how),
@@ -309,9 +402,9 @@
             : `Incursion ${esc(source.how)} reward, ${map('any map')}`;
         return `${place}, tier ${source.tier} and up`;
       },
-      fishing: source => `Fish in ${esc(biome(source.biome))} ${layer(source.layer)}`,
+      fishing: source => `Fish in ${place(source.biome, source.layer)}`,
       biomedrop: source =>
-        `Any enemy in the ${esc(biome(source.biome))} ${layer(source.layer)}, ${chance(source)}`,
+        `Any enemy in the ${place(source.biome, source.layer)}, ${chance(source)}`,
     };
     return source => describeByKind[source.kind]?.(source) ?? esc(source.kind);
   };
@@ -356,6 +449,7 @@
       infoRow,
       infobox,
       mods,
+      roomUses,
       armorBonuses,
       source,
       bestSources,

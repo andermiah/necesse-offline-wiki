@@ -199,6 +199,9 @@ h2[id],
 .ic.mobs {
   background-image: url(mobs.png);
 }
+.ic.buffs {
+  background-image: url(buffs.png);
+}
 .ic.none {
   background: none;
   width: 0;
@@ -210,6 +213,11 @@ h2[id],
   text-decoration: none;
   vertical-align: middle;
 }
+/* In a sentence, a flex box would let the period after it fall onto the next line. */
+:is(p, li) > .it {
+  display: inline;
+  white-space: nowrap;
+}
 .it:hover span {
   text-decoration: underline;
 }
@@ -220,6 +228,9 @@ p .it .ic,
 li .it .ic,
 td .it .ic {
   --s: 0.75;
+}
+:is(p, li) > .it .ic {
+  margin-right: 0.35rem;
 }
 .slot {
   display: inline-grid;
@@ -749,6 +760,21 @@ td:has(> .meter) {
   padding-left: 0.7rem;
 }
 
+/* A map from a generated world, one pixel for each tile */
+.map {
+  margin: 1rem 0;
+}
+.map img,
+.pixels {
+  image-rendering: pixelated;
+}
+.map img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border: 4px solid var(--outline);
+}
+
 /* The map of an AFK layout */
 .plan {
   display: flex;
@@ -809,6 +835,9 @@ td:has(> .meter) {
   gap: 0.4rem;
   align-items: center;
   padding-bottom: 0.5rem;
+}
+.filters label[hidden] {
+  display: none;
 }
 .more {
   font: inherit;
@@ -1032,6 +1061,9 @@ table.data td {
 }
 .tall td:first-child {
   min-width: 11rem;
+}
+.tall td.wide {
+  min-width: 20rem;
 }
 .tall td:last-child:where(:not(.n)) {
   min-width: 15rem;

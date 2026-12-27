@@ -24,18 +24,31 @@
       ...healthRows(mob.hp),
       infoRow('Armor', num(mob.ar)),
       infoRow('Speed', num(mob.sp)),
-      ...mob.st.map(([attack, damage]) => infoRow(`Damage: ${esc(attack)}`, num(damage))),
+      ...mob.st.map(([attack, damage]) =>
+        infoRow(attack === 'damage' ? 'Damage' : `Damage: ${esc(attack)}`, num(damage)),
+      ),
+      infoRow('Strongest hit', mob.st.length ? '' : num(mob.dmg)),
       infoRow('Average loot value', `${num(mob.lv, 1)} coins`),
     ]);
 
   const placeSection = mob => {
     if (!mob.wh.length) return '';
+    const kind = mob.h ? 'spawns' : 'animals';
     const places = mob.wh.map(([biome, layer, share]) => {
-      const spawns = share ? `, ${pct(share)} of the spawns` : '';
-      return `${esc(Wiki.biome(biome))} ${Wiki.layer(layer)}${spawns}`;
+      const spawns = share ? `, ${pct(share, share < 0.02 ? 1 : 0)} of the ${kind}` : '';
+      return Wiki.place(biome, layer) + spawns;
     });
     return `<h2>Where it appears</h2>${listItems(places)}`;
   };
+  const structureSection = mob => {
+    if (!mob.pl) return '';
+    const places = mob.pl.map(([place, average]) => {
+      const amount = average < 0.95 ? `${pct(average)} chance` : `${num(average, 1)} on average`;
+      return `${Wiki.structure(place)}, ${amount}`;
+    });
+    return `<h2>Structures where it lives</h2>${listItems(places)}`;
+  };
+  const factSection = mob => (mob.f ? `<h2>What it does</h2>${Wiki.facts(mob)}` : '');
 
   const dropChance = chance => {
     if (chance >= 0.995) return 'always';
@@ -55,7 +68,9 @@
     [
       `<h1>${esc(mob.n)}</h1>`,
       factBox(id, mob),
+      factSection(mob),
       placeSection(mob),
+      structureSection(mob),
       lootSection(mob),
       `<p class="src">Source: game class ${esc(mob.cl)}.</p>`,
     ].join('');
