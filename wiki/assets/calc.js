@@ -54,9 +54,12 @@ function armorPen(weaponPen, modifiers = {}) {
   return Math.trunc((weaponPen + flat) * (1 + (modifiers.armorpen || 0)));
 }
 
+/** The game itself spells this one name without the "d" (BuffModifiers.RANGED_DAMAGE). */
+const damageKey = type => (type === 'ranged' ? 'rangedamage' : `${type}damage`);
+
 /** GameDamage.getBuffedDamage: all-damage and type damage add up, and then multiply the base. */
 function buffedDamage(base, type, modifiers) {
-  const factor = 1 + (modifiers.alldamage || 0) + (modifiers[`${type}damage`] || 0);
+  const factor = 1 + (modifiers.alldamage || 0) + (modifiers[damageKey(type)] || 0);
   return base * Math.max(0, factor);
 }
 
@@ -97,6 +100,28 @@ function attackSpeed(type, modifiers = {}) {
   return Math.max(0, 1 + (modifiers.attackspeed || 0) + (modifiers[`${type}attackspeed`] || 0));
 }
 
+/** The game updates 20 times a second, and one kind of hit lands at most once in each update. */
+const TICKS_PER_SECOND = 20;
+
+/** Some lists have one entry for each tier, and others only one entry for all tiers. */
+const atTier = (values, tier) =>
+  Array.isArray(values) ? values[Math.min(tier, values.length - 1)] : values;
+
+/** The measured hits of a weapon at the highest measured tier that is not above `tier`. */
+function hitsAtTier(src, tier) {
+  const measured = Object.keys(src ?? {}).map(Number);
+  return src?.[Math.max(...measured.filter(at => at <= tier))] ?? [];
+}
+
+/**
+ * Hits a second with a speed bonus. `speedGain` is the part of the bonus that a test fight measured
+ * (data/profiles.json).
+ */
+function hitsPerSecond(hits, speedGain, bonus) {
+  const faster = hits * (1 + bonus * speedGain);
+  return bonus > 0 ? Math.min(faster, Math.max(hits, TICKS_PER_SECOND)) : faster;
+}
+
 /** Mob.getArmor */
 function totalArmor(modifiers = {}) {
   return Math.max(0, (modifiers.armorflat || 0) * (1 + (modifiers.armor || 0)));
@@ -111,6 +136,28 @@ function maxHealth(base, modifiers = {}) {
 function maxResilience(modifiers) {
   const flat = modifiers.maxresilienceflat || 0;
   return Math.max(0, Math.round(flat * (1 + (modifiers.maxresilience || 0))));
+}
+
+/** This trinket follows your health, so the fixed numbers that the extractor saw are only a sample. */
+const CLOCKWORK_HEART = 'clockworkheart';
+
+/**
+ * Adds the bonuses that grow with another stat: ClockworkHeartBuff, and then AmethystSetBonusBuff and
+ * RubySetBonusBuff, which read the resilience that the heart gives.
+ */
+function withGrowingBonuses(modifiers, { baseHealth, hasClockworkHeart, setBonus }) {
+  const lists = [modifiers];
+  if (hasClockworkHeart) {
+    // The heart adds the half that it took back before it takes half again, so a health bonus in
+    // percent makes the part that it turns smaller.
+    const turned = maxHealth(baseHealth, modifiers) / (1 + (modifiers.maxhealth || 0) / 2) / 2;
+    const half = Math.trunc(turned);
+    lists.push({ maxhealthflat: -half, maxresilienceflat: half });
+  }
+  const resilience = maxResilience(sumModifiers(lists));
+  if (setBonus === 'amethystsetbonus') lists.push({ alldamage: resilience / 1000 });
+  if (setBonus === 'rubysetbonus') lists.push({ maxsummons: Math.floor(resilience / 150) });
+  return sumModifiers(lists);
 }
 
 /**
@@ -168,4 +215,4 @@ function damageTaken(hit, armor, multiplier = 1) {
 function score(dps, ehp, alpha = 0.5) {
   return Math.max(dps, 1e-6) ** alpha * Math.max(ehp, 1e-6) ** (1 - alpha);
 }
-return{sumModifiers,averageHit,attackSpeed,totalArmor,maxHealth,effectiveHealth}})();
+return{sumModifiers,averageHit,atTier,attackSpeed,hitsAtTier,hitsPerSecond,totalArmor,maxHealth,effectiveHealth,CLOCKWORK_HEART,withGrowingBonuses}})();

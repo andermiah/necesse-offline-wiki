@@ -74,7 +74,7 @@
   const buildSection = id => {
     const builds = DB.uses[id];
     if (!builds) return '';
-    const links = builds.map(([build, label]) => `<a href="build-${build}.html">${label}</a>`);
+    const links = builds.map(([page, label]) => `<a href="${page}">${label}</a>`);
     return `<h2>Builds that use it</h2><p>${links.join(', ')}</p>`;
   };
 

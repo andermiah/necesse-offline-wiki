@@ -157,9 +157,6 @@ h2[id],
   align-items: center;
   margin: 0.5rem 0;
 }
-.gap {
-  width: 0.7rem;
-}
 .formula {
   background: var(--pit);
   border-left: 4px solid var(--wood);
@@ -167,10 +164,6 @@ h2[id],
   overflow-x: auto;
   margin: 0.8rem 0;
   max-width: 72ch;
-}
-.soon {
-  padding: 0.5rem;
-  display: block;
 }
 .c-summon {
   --c: var(--summon);
@@ -571,7 +564,7 @@ main.with-toc .toc {
   margin-top: 3rem;
 }
 
-/* The best builds of a stage */
+/* Cards side by side: the builds of a stage, and the armor sets and weapons of a build */
 .picks {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
@@ -587,6 +580,21 @@ main.with-toc .toc {
 }
 .picks h3 {
   margin: 0 0 0.5rem;
+}
+.picks p {
+  margin: 0.4rem 0;
+}
+.tips {
+  margin: 0.4rem 0;
+  padding-left: 1.2rem;
+}
+.picks .number {
+  font: 1.7rem / 1.1 var(--display);
+  color: #fff;
+}
+.number small {
+  font: 0.9rem / 1 var(--body);
+  color: var(--dust);
 }
 .picks .go {
   margin-top: auto;
@@ -698,6 +706,11 @@ td:has(> .meter) {
 }
 .pair {
   margin: 0 0 0.3rem;
+}
+.twins {
+  display: grid;
+  gap: 0.8rem 1.5rem;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
 }
 .steps {
   padding-left: 1.4rem;
@@ -1251,14 +1264,6 @@ table.data td {
 #hits a small {
   margin-left: auto;
   color: var(--dust);
-}
-
-/* The parts to choose from: one row for each group */
-.parts td:nth-child(2) {
-  width: 22%;
-}
-.wear li.set {
-  grid-template-columns: auto 1fr;
 }
 .wear.wide {
   grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));

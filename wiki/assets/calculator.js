@@ -7,6 +7,12 @@
   const { num, atTier } = Wiki;
   const WEAPON_TYPES = ['melee', 'ranged', 'magic', 'summon'];
   const TRINKET_KEYS = ['t1', 't2', 't3', 't4', 't5', 't6', 't7', 't8'];
+  /** Before the incursions there are no greater potions, and at first none for a single class. */
+  const POTION_CHOICES = [
+    { id: 'greater', name: 'Greater potions' },
+    { id: 'normal', name: 'Normal potions' },
+    { id: 'basic', name: 'Normal, none for your class' },
+  ];
   const form = document.querySelector('#form');
   const result = document.querySelector('#result');
 
@@ -35,8 +41,8 @@
       '</select></label>',
     ].join('');
   };
-  const checkField = (key, label, checked = '') =>
-    `<label class="check"><input type="checkbox" data-k="${key}"${checked}> ${label}</label>`;
+  const checkField = (key, label) =>
+    `<label class="check"><input type="checkbox" data-k="${key}"> ${label}</label>`;
   const numberField = (key, label, value, limits = '') =>
     `<label>${label}<input type="number" data-k="${key}"${limits} value="${value}"></label>`;
   const fieldRow = fields => `<div class="filters">${fields.join('')}</div>`;
@@ -68,7 +74,7 @@
       ]),
       fieldRow([
         selectField('food', 'Food', foods),
-        checkField('potions', 'Greater potions', ' checked'),
+        selectField('potions', 'Potions', POTION_CHOICES),
         checkField('banners', 'Four banners'),
       ]),
     ].join('');
@@ -85,6 +91,7 @@
 
   form.innerHTML = `<h2>Gear</h2>${gearFields()}<h2>Fight</h2>${fightFields()}`;
   const inputs = [...form.querySelectorAll('[data-k]')];
+  form.querySelector('[data-k="potions"]').value = 'greater';
 
   const inputValue = input => {
     if (input.type === 'checkbox') return input.checked;
@@ -103,7 +110,9 @@
     for (const input of inputs) {
       const value = saved.get(input.dataset.k);
       if (input.type === 'checkbox') input.checked = value === 'true';
-      else if (value != null) input.value = value;
+      // The potions were a check box before, which saved "true".
+      else if (value != null)
+        input.value = input.dataset.k === 'potions' && value === 'true' ? 'greater' : value;
       else if (input.type !== 'number') input.value = '';
     }
   };
@@ -111,11 +120,12 @@
   // --- the numbers ---
   const enchantmentModifiers = id =>
     DB.enchantments.find(enchantment => enchantment.id === id)?.m || {};
-  /** Item effects hold the armor of tier 0. */
-  const armorFromTier = (id, tier) => {
-    const byTier = DB.items[id].a.ar;
-    return { armorflat: atTier(byTier, tier) - atTier(byTier, 0) };
-  };
+  const potionModifiers = (choice, weaponType) =>
+    choice
+      ? DB.potions
+          .filter(({ type }) => !type || (type === weaponType && choice !== 'basic'))
+          .map(({ m, greater }) => (choice === 'greater' && greater) || m)
+      : [];
 
   const totalModifiers = choices => {
     const slots = [choices.head, choices.chest, choices.feet];
@@ -123,17 +133,21 @@
     const trinkets = [choices.ability, ...TRINKET_KEYS.map(key => choices[key])].filter(Boolean);
     const set = DB.sets.find(({ p: pieces }) => pieces.every((id, index) => id === slots[index]));
     const weaponType = DB.items[choices.weapon]?.w.dt;
-    const potions = DB.potions.filter(({ type }) => !type || type === weaponType);
-    return Calc.sumModifiers([
-      ...[...armor, ...trinkets].map(id => DB.effects[id]),
-      ...armor.map(id => armorFromTier(id, choices.tier)),
+    const total = Calc.sumModifiers([
+      ...trinkets.filter(id => id !== Calc.CLOCKWORK_HEART).map(id => DB.effects[id]),
+      ...armor.map(id => Calc.atTier(DB.effects[id], choices.tier)),
       ...armor.map(() => enchantmentModifiers(choices.armorEnchant)),
       ...trinkets.map(() => enchantmentModifiers(choices.trinketEnchant)),
-      set?.m,
+      Calc.atTier(set?.up ?? set?.m, choices.tier),
       DB.effects[DB.items[choices.food]?.n],
-      ...(choices.potions ? potions.map(potion => potion.m) : []),
+      ...potionModifiers(choices.potions, weaponType),
       ...(choices.banners ? DB.banners : []),
     ]);
+    return Calc.withGrowingBonuses(total, {
+      baseHealth: choices.health,
+      hasClockworkHeart: trinkets.includes(Calc.CLOCKWORK_HEART),
+      setBonus: set?.b,
+    });
   };
 
   /** An enchantment on a weapon helps only that weapon. */
@@ -154,21 +168,21 @@
    */
   const weaponDps = ({ id, enchantmentId, minions = 1, speedBonus, choices, modifiers }) => {
     const weapon = DB.items[id]?.w;
-    const measuredHits = DB.profiles[id]?.src;
-    if (!weapon || !measuredHits) return 0;
+    const measuredHits = Calc.hitsAtTier(DB.profiles[id]?.src, choices.tier);
+    if (!weapon) return 0;
     const enchantment = enchantmentModifiers(enchantmentId);
     const own = weaponModifiers(modifiers, enchantment);
     const speed = speedBonus(own, weapon.dt);
-    return measuredHits.reduce((total, [share, hitsPerSecond, speedGain]) => {
+    return measuredHits.reduce((total, [share, hits, speedGain]) => {
       const damage = Calc.averageHit({
         base: atTier(weapon.d, choices.tier) * share * (1 + (enchantment.damage || 0)),
-        type: weapon.dt,
+        type: weapon.ht ?? weapon.dt,
         pen: atTier(weapon.p, choices.tier),
         crit: atTier(weapon.c, choices.tier),
         armor: choices.armor,
         modifiers: own,
       });
-      return total + hitsPerSecond * minions * (1 + speed * speedGain) * damage;
+      return total + Calc.hitsPerSecond(hits, speedGain, speed) * minions * damage;
     }, 0);
   };
 
@@ -200,8 +214,9 @@
     const choices = readChoices();
     const modifiers = totalModifiers(choices);
     const slots = 1 + (modifiers.maxsummons || 0);
-    const fromWeapon = handDps(choices, modifiers);
-    const fromMinions = minionDps(choices, modifiers, slots);
+    // Rounded first, so that the two parts always add up to the total.
+    const fromWeapon = Math.round(handDps(choices, modifiers));
+    const fromMinions = Math.round(minionDps(choices, modifiers, slots));
     const survival = Calc.effectiveHealth({
       baseHealth: choices.health,
       modifiers,

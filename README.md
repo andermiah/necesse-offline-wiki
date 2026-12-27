@@ -1,6 +1,6 @@
 # Necesse offline wiki
 
-An offline wiki for [Necesse](https://necessegame.com) 1.4.1. It has the best build for each class and stage, boss guides, money methods with the math, a damage calculator, and tables of every item, enemy and recipe.
+An offline wiki for [Necesse](https://necessegame.com) 1.4.1. It has builds for each class and stage, boss guides, money methods with the math, a damage calculator, and tables of every item, enemy and recipe.
 
 ## Read it
 
@@ -16,7 +16,7 @@ There is nothing to install.
 
 ## How sure are the numbers?
 
-The numbers come from the game files and from fights in the real game code. Each claim has a label: **Game data**, **Calculated**, **Player report** or **Untested**. Turn on _Show sources_ in the menu to see where a number comes from.
+The numbers come from the game files, and from attack speeds that were measured in the real game code. Each claim has a label: **Game data**, **Calculated**, **Player report** or **Untested**. Turn on _Show sources_ in the menu to see where a number comes from.
 
 ## License
 

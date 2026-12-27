@@ -125,7 +125,8 @@
     speedflat: ' movement speed',
   };
   for (const type of ['melee', 'ranged', 'magic', 'summon']) {
-    MODIFIER_TEXT[`${type}damage`] = `% ${type} damage`;
+    // The game spells this one name without the "d".
+    MODIFIER_TEXT[type === 'ranged' ? 'rangedamage' : `${type}damage`] = `% ${type} damage`;
     MODIFIER_TEXT[`${type}critchance`] = `% ${type} crit chance`;
     MODIFIER_TEXT[`${type}critdamage`] = `% ${type} crit damage`;
     MODIFIER_TEXT[`${type}attackspeed`] = `% ${type} attack speed`;
